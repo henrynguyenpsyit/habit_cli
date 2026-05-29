@@ -1,0 +1,133 @@
+import os, questionary, json
+from datetime import date, timedelta
+from rich.console import Console
+from rich.table import Table
+from questionary import Choice
+
+console = Console()
+
+
+FOLDER = os.path.dirname(os.path.abspath(__file__))
+PATH = os.path.join(FOLDER, "habit.json")
+
+
+def add_habit(habits, habit):
+    habits.append({"habit": habit, "history": []})
+
+
+def habit_list(habits):
+    table = Table(title="Habit List")
+
+    table.add_column("")
+    table.add_column("Strk", justify="center", style="red")
+    table.add_column("Habit", justify="left", style="yellow")
+    table.add_column("History", justify = "center", style="green")
+
+    for i, h in enumerate(habits, 1):
+        table.add_row(f"{i}", f"{calc_streak(h['history'])}",f"{h['habit']}", "\n".join(h['history']))
+
+    console.print(table)
+
+
+def calc_streak(history):
+    history_set = {date.fromisoformat(s) for s in history}
+    today = date.today()
+    streak = 0
+    
+    if today in history_set:
+        streak = streak + 1
+
+    day = date.today() - timedelta(days=1)
+    while day in history_set:
+            streak = streak + 1
+            day = day - timedelta(days=1)
+
+    return streak
+        
+
+def ask_nonempty(prompt):
+    while True:
+        s = input(prompt).strip()
+        if not s:
+            print("Không hợp lệ!")
+            continue
+        return s
+
+def save_habit(habits):
+    with open(PATH, "w", encoding="utf-8") as f:
+        json.dump(habits, f, ensure_ascii=False, indent=2)
+
+def load_habit():
+    try:
+        with open(PATH, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return []
+
+
+CHECK = "Xem habits"
+ADD = "Thêm habit"
+TICK = "CHECK-IN habit"
+DEL = "Xoá habit"
+EXIT = "Thoát"
+
+
+def main():
+    habits = load_habit()
+    while True:
+        choice = questionary.select(
+            "Habit Tracker",
+            choices = [CHECK, ADD, TICK, DEL, EXIT]
+        ).ask()
+        if choice == CHECK:
+            if not habits:
+                print("Chưa có habit. Hãy tạo mới!")
+                continue
+            habit_list(habits)
+        elif choice == ADD:
+            name = ask_nonempty("Tên habit: ")
+            add_habit(habits, name)
+            save_habit(habits)
+        elif choice == TICK:
+            if not habits:
+                print("Chưa có habit. Hãy tạo mới!")
+                continue
+            chosen = questionary.select(
+                "Bạn muốn chọn habit nào?",
+                choices = [Choice(f"{h['habit']}", value=h) for h in habits]
+            ).ask()
+            if chosen:
+                confirm = questionary.confirm(f"Bạn muốn check-in {chosen['habit']}?").ask()
+                if confirm:
+                        if date.today().isoformat() in chosen['history']:
+                            print("Hôm nay đã check-in!")
+                        else:
+                            chosen['history'].append(date.today().isoformat())
+                            save_habit(habits)
+                            print("Check-in thành công!")
+                else: 
+                    print("Huỷ check-in")
+                    continue
+            
+        elif choice == DEL:
+            if not habits:
+                print("Chưa có habit!")
+                continue
+            chosen = questionary.select(
+                "Bạn muốn chọn habit nào?",
+                choices = [Choice(f"{h['habit']}", value=h) for h in habits]
+            ).ask()
+            if chosen:
+                confirm = questionary.confirm(f"Bạn muốn xoá {chosen['habit']}?").ask()
+                if not confirm:
+                    print("Huỷ bỏ!")
+                    continue
+                else:
+                    habits.remove(chosen)
+                    print(f"Đã xoá {chosen['habit']}!")
+                    save_habit(habits)
+        elif choice == EXIT:
+            break
+if __name__ == "__main__":
+    main()
+    
