@@ -2,26 +2,33 @@ import os, questionary, json
 from datetime import date, timedelta
 from rich.console import Console
 from rich.table import Table
-from questionary import Choice
+from rich.text import Text
+from questionary import Choice, Style
 
 console = Console()
 
+custom_style = Style([
+    ("pointer", "fg:#ffff00 bold"),
+    ("highlighted", "fg:#ffff00 bold"),
+    ])
 
 FOLDER = os.path.dirname(os.path.abspath(__file__))
 PATH = os.path.join(FOLDER, "habit.json")
 
 
-def add_habit(habits, habit):
-    habits.append({"habit": habit, "history": []})
+def add_habit(data, habit):
+    new_id = data["next_id"]
+    data["items"].append({"id": f"habit_{new_id}","habit": habit, "history": []})
+    data["next_id"] += 1
 
 
 def habit_list(habits):
-    table = Table(title="Habit List")
+    table = Table(title= "Habit List")
 
     table.add_column("")
-    table.add_column("Strk", justify="center", style="red")
-    table.add_column("Habit", justify="left", style="yellow")
-    table.add_column("History", justify = "center", style="green")
+    table.add_column("Strk", justify= "center", style= "red")
+    table.add_column(Text("Habit", justify= "center"), justify = "left", style= "yellow")
+    table.add_column("History", justify = "center", style= "green")
 
     for i, h in enumerate(habits, 1):
         table.add_row(f"{i}", f"{calc_streak(h['history'])}",f"{h['habit']}", "\n".join(h['history']))
@@ -53,16 +60,22 @@ def ask_nonempty(prompt):
             continue
         return s
 
-def save_habit(habits):
+def save_habit(data):
     with open(PATH, "w", encoding="utf-8") as f:
-        json.dump(habits, f, ensure_ascii=False, indent=2)
+        json.dump(data, f, ensure_ascii=False, indent=2)
 
 def load_habit():
     try:
         with open(PATH, "r", encoding="utf-8") as f:
-            return json.load(f)
+            data = json.load(f)
     except FileNotFoundError:
-        return []
+        return {"items": [], "next_id": 1}
+    
+    if isinstance(data,list):
+        for i, habit in enumerate(data, 1):
+            habit["id"] = f"habit_{i}"
+        return {"items": data, "next_id": len(data) + 1}
+    return data
 
 
 CHECK = "Xem habits"
@@ -73,11 +86,13 @@ EXIT = "Thoát"
 
 
 def main():
-    habits = load_habit()
+    data = load_habit()
+    habits = data["items"]
     while True:
         choice = questionary.select(
             "Habit Tracker",
-            choices = [CHECK, ADD, TICK, DEL, EXIT]
+            choices = [CHECK, ADD, TICK, DEL, EXIT],
+            style=custom_style
         ).ask()
         if choice == CHECK:
             if not habits:
@@ -86,8 +101,8 @@ def main():
             habit_list(habits)
         elif choice == ADD:
             name = ask_nonempty("Tên habit: ")
-            add_habit(habits, name)
-            save_habit(habits)
+            add_habit(data, name)
+            save_habit(data)
         elif choice == TICK:
             if not habits:
                 print("Chưa có habit. Hãy tạo mới!")
@@ -103,7 +118,7 @@ def main():
                             print("Hôm nay đã check-in!")
                         else:
                             chosen['history'].append(date.today().isoformat())
-                            save_habit(habits)
+                            save_habit(data)
                             print("Check-in thành công!")
                 else: 
                     print("Huỷ check-in")
@@ -115,7 +130,8 @@ def main():
                 continue
             chosen = questionary.select(
                 "Bạn muốn chọn habit nào?",
-                choices = [Choice(f"{h['habit']}", value=h) for h in habits]
+                choices = [Choice(f"{h['habit']}", value=h) for h in habits],
+                style=custom_style
             ).ask()
             if chosen:
                 confirm = questionary.confirm(f"Bạn muốn xoá {chosen['habit']}?").ask()
@@ -125,7 +141,7 @@ def main():
                 else:
                     habits.remove(chosen)
                     print(f"Đã xoá {chosen['habit']}!")
-                    save_habit(habits)
+                    save_habit(data)
         elif choice == EXIT:
             break
 if __name__ == "__main__":
