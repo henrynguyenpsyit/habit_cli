@@ -14,7 +14,25 @@ custom_style = Style([
 
 FOLDER = os.path.dirname(os.path.abspath(__file__))
 PATH = os.path.join(FOLDER, "habit.json")
+TOOLS_PATH = r"C:\Python\hub_cli\tools.json"
 
+def get_todo_py_path():
+    with open(TOOLS_PATH, "r", encoding="utf-8") as f:
+        tools = json.load(f)
+    for t in tools:
+        if t["name"] == "Todo list":
+            return t["path"]
+    return None
+
+def get_todo_json_path():
+    py_path = get_todo_py_path()
+    folder = os.path.dirname(py_path)
+    return os.path.join(folder, "todo.json")
+
+def get_todo_data():
+    path = get_todo_json_path()
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
 
 def add_habit(data, habit):
     new_id = data["next_id"]
@@ -57,6 +75,8 @@ def ask_nonempty(prompt):
         s = input(prompt).strip()
         if not s:
             print("Không hợp lệ!")
+            continue
+        elif s is None:
             continue
         return s
 
