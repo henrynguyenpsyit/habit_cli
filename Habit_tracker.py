@@ -4,6 +4,8 @@ from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 from questionary import Choice, Style
+from prompt_toolkit import prompt
+from prompt_toolkit.key_binding import KeyBindings
 
 console = Console()
 
@@ -14,9 +16,15 @@ custom_style = Style([
 
 FOLDER = os.path.dirname(os.path.abspath(__file__))
 PATH = os.path.join(FOLDER, "habit.json")
-TOOLS_PATH = r"C:\Python\hub_cli\tools.json"
+MAIN = os.path.dirname(FOLDER)
+TOOLS_PATH = os.path.join(MAIN, "hub_cli", "tools.json")
 
 def get_todo_py_path():
+    if not os.path.exists(TOOLS_PATH):
+        raise FileNotFoundError(
+            f"Không tìm thấy {TOOLS_PATH}.\n"
+            f"Kiểm tra: 'hub_cli' đã tồn tại trong '{MAIN}' chưa?"
+        )
     with open(TOOLS_PATH, "r", encoding="utf-8") as f:
         tools = json.load(f)
     for t in tools:
@@ -26,6 +34,10 @@ def get_todo_py_path():
 
 def get_todo_json_path():
     py_path = get_todo_py_path()
+    if py_path is None:
+        raise FileNotFoundError(
+            "Todo list chưa đăng ký trong hub"
+        )
     folder = os.path.dirname(py_path)
     return os.path.join(folder, "todo.json")
 
@@ -34,6 +46,34 @@ def get_todo_data():
     with open(path, "r", encoding="utf-8") as f:
         return json.load(f)
 
+def safety_net(data):
+    try:
+        todo_data = get_todo_data()
+    except FileNotFoundError:
+        return
+    tasks = todo_data["items"]
+    today = date.today().isoformat()
+    changed = False
+
+    for h in data["items"]:
+        siblings = [t for t in tasks if t['parent_habit'] == h['id']]
+        if not siblings:
+            continue
+        all_done = True
+        for s in siblings:
+            if s['current'] < s['target'] or s['day'] != today:
+                all_done = False
+                break
+        if not all_done:
+            continue
+        if today in h['history']:
+            continue
+        h['history'].append(today)
+        changed = True
+        print(f"🔥 {h['habit']} auto checkin!")
+    if changed:
+        save_habit(data)
+    
 def add_habit(data, habit):
     new_id = data["next_id"]
     data["items"].append({"id": f"habit_{new_id}","habit": habit, "history": []})
@@ -68,15 +108,23 @@ def calc_streak(history):
             day = day - timedelta(days=1)
 
     return streak
-        
+   
+kb = KeyBindings()
+@kb.add('escape')
+def _(event):
+    event.app.exit(result=None)
 
-def ask_nonempty(prompt):
+def ask_nonempty(prompt_text):
     while True:
-        s = input(prompt).strip()
+        s = prompt(prompt_text,
+                   key_bindings=kb,
+                   bottom_toolbar="[ESC] Quay lại"
+                   )
+        if s is None:
+            return None
+        s = s.strip()
         if not s:
-            print("Không hợp lệ!")
-            continue
-        elif s is None:
+            print("Không được để trống!")
             continue
         return s
 
@@ -107,6 +155,7 @@ EXIT = "Thoát"
 
 def main():
     data = load_habit()
+    safety_net(data)
     habits = data["items"]
     while True:
         choice = questionary.select(
@@ -121,6 +170,8 @@ def main():
             habit_list(habits)
         elif choice == ADD:
             name = ask_nonempty("Tên habit: ")
+            if name is None:
+                continue
             add_habit(data, name)
             save_habit(data)
         elif choice == TICK:
